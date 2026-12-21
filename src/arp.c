@@ -13,8 +13,16 @@
 #include <limits.h>
 #include <sys/time.h>
 #include <errno.h>
+#include <string.h>
+
+#if defined(HAVE_LINUX_IF_PACKET_H)
+#include <linux/if_packet.h>
+#else
+#include <netpacket/packet.h>
+#endif
 
 #include <wicked/netinfo.h>
+#include <wicked/logging.h>
 #include <wicked/socket.h>
 #include "netinfo_priv.h"
 #include "socket_priv.h"
@@ -60,6 +68,35 @@ ni_arp_socket_close(ni_arp_socket_t *arph)
 }
 
 /*
+ * Filter out "wild" packets, which are not destined to us, e.g.
+ * unicast ARP replies to other hosts flooded by the switch (L2
+ * unknown-unicast flooding), received as PACKET_OTHERHOST.
+ * The kernel arp_rcv() drops them as well.
+ * This is stricter than RFC 5227 section 2.1.1, which counts any
+ * ARP packet with the probed address as sender IP as a conflict,
+ * but a real owner replies to our probe with unicast to our MAC
+ * (PACKET_HOST) or broadcast, so it is still detected (bsc#1294807).
+ */
+static ni_bool_t
+ni_arp_pkt_applicable(const ni_arp_socket_t *arph, const ni_sockaddr_t *from)
+{
+	const struct sockaddr_ll *ll;
+
+	if (from->ss_family != AF_PACKET)
+		return FALSE;
+
+	ll = (const struct sockaddr_ll *)&from->ss;
+	if (ll->sll_pkttype == PACKET_OTHERHOST) {
+		ni_debug_verbose(NI_LOG_DEBUG3, NI_TRACE_SOCKET,
+				"%s: ignore arp packet to other host",
+				arph->dev_info.ifname);
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+/*
  * This callback is invoked from the socket code when we
  * detect an incoming ARP packet on the raw socket.
  */
@@ -67,11 +104,15 @@ static void
 ni_arp_socket_recv(ni_socket_t *sock)
 {
 	ni_capture_t *capture = sock->user_data;
+	ni_sockaddr_t from;
 	ni_buffer_t buf;
 
-	if (ni_capture_recv(capture, &buf, NULL) >= 0) {
+	if (ni_capture_recv(capture, &buf, &from) >= 0) {
 		ni_arp_socket_t *arph = ni_capture_get_user_data(capture);
 		ni_arp_packet_t packet;
+
+		if (!ni_arp_pkt_applicable(arph, &from))
+			return;
 
 		if (ni_arp_parse(arph, &buf, &packet) >= 0)
 			arph->callback(arph, &packet, arph->user_data);
