@@ -444,12 +444,16 @@ ni_capture_recv_raw(int fd, void *buf, size_t len, ni_bool_t *partial_csum, ni_s
 	struct cmsghdr *cmsg;
 	struct tpacket_auxdata *aux;
 	ssize_t bytes;
+#else
+	socklen_t alen = sizeof(from->ss);
+#endif
 
 	*partial_csum = FALSE;
-	memset(cbuf, 0, sizeof(cbuf));
 	if (from)
 		memset(from, 0, sizeof(*from));
 
+#if defined(PACKET_AUXDATA)
+	memset(cbuf, 0, sizeof(cbuf));
 	if ((bytes = recvmsg (fd, &msg, 0)) < 0)
 		return bytes;
 
@@ -466,9 +470,8 @@ ni_capture_recv_raw(int fd, void *buf, size_t len, ni_bool_t *partial_csum, ni_s
 
 	return bytes;
 #else
-	*partial_csum = FALSE;
-
-	return read(fd, buf, len);
+	return recvfrom(fd, buf, len, 0, from ? &from->sa : NULL,
+			from ? &alen : NULL);
 #endif
 }
 
