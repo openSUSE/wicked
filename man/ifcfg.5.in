@@ -107,9 +107,9 @@ Setup protocol. If this variable is empty or missing, it defaults to \fBstatic\f
 .TP
 .B static
 .br
-A fixed addresses specified in \fBIPADDR\fR and related variables and static
-routing as defined in \fBroutes\fR and \fBifroute-\fR<\fIinterface name\fR>
-files is configured. This option does \fInot\fR prevent from getting dynamic IPv6
+Fixed addresses specified in \fBIPADDR\fR and related variables, and static
+routes defined in \fBroutes\fR and \fBifroute-\fR<\fIinterface name\fR>
+files, are configured. This option does \fInot\fR prevent from getting dynamic IPv6
 addresses and routes from Router Advertisements, though.
 .TP
 .B dhcp4 dhcp6 dhcp
@@ -121,7 +121,7 @@ routes may also be specified.
 .br
 .I Note:
 .br
-Static routes take precedence over routes provides by dhcp or other leases,
+Static routes take precedence over routes provided by dhcp or other leases,
 that is, a DHCPv4 route with same metrics as a static one will be skipped.
 DHCPv6 does not support routing options, an IPv6 Router Advertisement (RA)
 is applying them.
@@ -236,24 +236,26 @@ Set the maximum transfer unit (MTU) for this interface.
 Set an individual link layer address (MAC address).
 .TP
 .B LINK_REQUIRED\ { auto \fR| yes | no\fB }
-While a working and connected link is required for further setup
-steps, such as bridge STP, link authentication, auto configuration
-of the IP address (dhcp, ...) and duplicate IP address detection
-(enabled by default), it is required in some cases to continue
-the setup without to consider the link detection (carrier), e.g.
-in well-known static "router like" setups. You may want to disable
-also the duplicate IP detection (see \fBCHECK_DUPLICATE_IP\fR and
-the \fBifsysctl(5)\fR manual page).
+While a working, connected link is typically required for subsequent setup
+steps, such as bridge STP, link authentication, automatic IP address
+configuration (DHCP, ...), and duplicate IP address detection (enabled by
+default), there are scenarios where it is necessary to proceed without
+waiting for link detection (carrier), such as in well-known static
+"router-like" setups. In such cases, you may also want to disable duplicate
+IP address detection (refer to the \fBCHECK_DUPLICATE_IP\fR variable and the
+\fBifsysctl(5)\fR manual page).
 
-This variable permits to configure the waiting for link-detection.
-When set to \fByes\fR, wicked waits until link has been detected
-before it continues with further steps.
-When set to \fBno\fR, wicked is permitted to continue earlier,
-without to wait for a link in a usable state.
-When set to \fBauto\fR (default), an internal logic is applied
-causing to use a "no" for tun/tap devices (which require a driver
-daemon) and for bridges with enabled STP and without any ports.
-In other cases, it behaves as "yes".
+This variable configures the waiting behavior for link detection.
+When set to \fByes\fR, wicked waits until the link is detected before
+proceeding.
+When set to \fBno\fR, wicked continues without waiting for a usable link.
+The default setting, \fBauto\fR, employs internal logic to automatically
+use \fBno\fR for tun/tap devices (requiring a driver daemon), for bridges
+with enabled STP and no ports, and for ports of a bond, team, bridge or
+OVS bridge (whose carrier is managed by the controlling device).
+In other cases, it behaves as \fByes\fR.
+When not set in the ifcfg file, the value from the global network/config
+file is used.
 .TP
 .B LINK_READY_WAIT
 This variable configures how long to wait for the link detection
@@ -404,9 +406,19 @@ to not execute any old and not-compatible sysconfig ifup scripts (which may
 depend on different files, internal state, ...). Once the script has been
 adopted, prepend e.g. the "compat:suse:" scheme to activate.
 .TP
-.BR FIREWALL \ {\fByes\fR|no}
-Permits to disable the execution of the firewall extension scripts hooks on
-if\fBup\fR and if\fBdown\fR of an interface.
+.BR FIREWALL \ { yes \fR| no\fB }
+Controls whether the firewall extension script hooks are executed on
+if\fBup\fR of the interface, e.g. to assign the interface to a firewalld
+zone (see \fBZONE\fR).
+When set to \fByes\fR, the firewall extension is executed.
+When set to \fBno\fR, it is not executed and \fBZONE\fR is ignored.
+When not set in the ifcfg file, the value from the global network/config
+file is used; if it is not set there either, \fBno\fR is assumed.
+.br
+.I Note:
+.br
+The bundled firewalld extension does not change the firewalld
+configuration on if\fBdown\fR, regardless of this setting.
 .TP
 .BR ZONE \ [ NAME ]
 The per-interface firewall \fBzone\fR name passed to the firewall extension
